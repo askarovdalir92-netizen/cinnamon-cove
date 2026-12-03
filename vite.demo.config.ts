@@ -6,5 +6,6 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
   base: './',
-  build: { outDir: 'dist-demo', target: 'es2020' },
+  // всё, включая шрифт, встраивается в один HTML
+  build: { outDir: 'dist-demo', target: 'es2020', assetsInlineLimit: 100_000_000 },
 });

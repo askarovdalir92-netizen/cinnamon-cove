@@ -8,6 +8,8 @@ import { Prop, propAnchor, variantNames, type PropSpec } from '../city/props';
 import { FILLER, LAND, RIVER, ROADS, TREES } from '../city/world';
 import { t, tr } from '../i18n';
 import { Coin } from './Coin';
+import { Icon, SvgIcon } from '../icons/Icon';
+import { useClosable } from './Panels';
 
 // Город: изометрическая карта бухты. Её можно двигать пальцем/мышью и приближать (щипок, колесо, кнопки).
 // Кварталы героев: сломанные объекты стоят на карте, по нажатию снизу открывается список задач квартала.
@@ -335,7 +337,7 @@ function AreaSign({ s, i, selected }: { s: GameState; i: number; selected: boole
       <line x1="0" y1="20" x2="0" y2="70" stroke="#6b4a2c" strokeWidth="4" />
       <rect x={-w / 2} y={-22} width={w} height={44} rx={22} fill={open ? '#fffaf0' : '#e9e4da'} stroke={selected ? '#d2691e' : 'rgba(0,0,0,0.25)'} strokeWidth={selected ? 3 : 1.5} />
       <circle cx={-w / 2 + 22} cy={0} r={17} fill="#d8efec" />
-      <text x={-w / 2 + 22} y={7} textAnchor="middle" fontSize="20">{CUSTOMERS[a.hero].icon}</text>
+      <SvgIcon e={CUSTOMERS[a.hero].icon} x={-w / 2 + 9} y={-13} size={26} />
       <text x={-w / 2 + 46} y={-3} fontSize="14" fontWeight="800" fill="#3b2418">{name}</text>
       {open ? (
         <g>
@@ -386,13 +388,15 @@ function AreaPanel({ s, area, onClose, onNav, onStart }: { s: GameState; area: n
     <div className="area-panel">
       <div className="area-head">
         <button className="nav-arrow" onClick={() => onNav(-1)} aria-label="prev">‹</button>
-        <span className="avatar">{hero.icon}</span>
+        <span className="avatar"><Icon e={hero.icon} /></span>
         <div className="grow">
           <b>{tr(a.name)}</b>
           <small className="muted">{progress}/{a.tasks.length} · {bonus > 0 ? `${tr(hero.name)} +${bonus}% ${t('toOrders')}` : `${tr(hero.name)}`}</small>
         </div>
         <button className="nav-arrow" onClick={() => onNav(1)} aria-label="next">›</button>
-        <button className="x" onClick={onClose} aria-label={t('close')}>✕</button>
+        <button className="x" onClick={onClose} aria-label={t('close')}>
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        </button>
       </div>
       {!open ? (
         <p className="muted small center">🔒 {t('opensAt')} {a.unlockLevel}</p>
@@ -429,6 +433,7 @@ function AreaPanel({ s, area, onClose, onNav, onStart }: { s: GameState; area: n
 function DesignPicker({
   task, current, cost, onPick, onClose,
 }: { task: CityTask; current: number; cost: { currency: 'stars' | 'coins'; amount: number } | null; onPick: (v: number) => void; onClose: () => void }) {
+  const [closing, close] = useClosable(onClose);
   const names = variantNames(task.prop.kind);
   const spec = task.prop;
   const [ax, ay] = iso(spec.x + (spec.w ?? 1) / 2, spec.y + (spec.d ?? 1) / 2);
@@ -437,7 +442,7 @@ function DesignPicker({
   const height = Math.max(100, ay - topY + 70);
   const vb = `${ax - span / 2} ${ay - height + 40} ${span} ${height}`;
   return (
-    <div className="backdrop center-modal" onClick={onClose}>
+    <div className={`backdrop center-modal ${closing ? 'closing' : ''}`} onClick={close}>
       <div className="picker" onClick={(e) => e.stopPropagation()}>
         <b>{tr(task.title)}</b>
         <small className="muted">{t('chooseDesign')}</small>
