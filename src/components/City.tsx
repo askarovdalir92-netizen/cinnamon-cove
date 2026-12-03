@@ -6,6 +6,7 @@ import { AREAS, AREA_DONE_GEMS, UPGRADE_BONUS, taskCost, type CityTask } from '.
 import { MAP_H, MAP_W, Tree, iso, pts } from '../city/iso';
 import { Prop, propAnchor, variantNames, type PropSpec } from '../city/props';
 import { FILLER, LAND, RIVER, ROADS, TREES } from '../city/world';
+import { GrassPatches, SeaLife, Surf, Walkers, actors, decor } from '../city/life';
 import { t, tr } from '../i18n';
 import { Coin } from './Coin';
 import { Icon, SvgIcon } from '../icons/Icon';
@@ -24,8 +25,9 @@ interface Props {
   built: string | null; // id объекта, который только что построили (для анимации)
 }
 
-const K_MAX = 1.3;
+const K_MAX = 2.2;
 const K_FLOOR = 0.28; // насколько можно отдалить карту
+const DECOR = decor(); // мелкая детализация считается один раз
 
 export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
   const view = useRef<HTMLDivElement>(null);
@@ -44,7 +46,7 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
   }, []);
 
   /** Плавно навести камеру на точку карты. */
-  const focus = useCallback((px: number, py: number, k = 0.85) => {
+  const focus = useCallback((px: number, py: number, k = 1.1) => {
     const { w, h } = size.current;
     setSmooth(true);
     setCam(clamp({ k, x: w / 2 - px * k, y: h * 0.38 - py * k }));
@@ -59,7 +61,8 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
     measure();
     const start = area ?? Math.max(0, AREAS.findIndex((_, i) => areaUnlocked(s, i) && nextTaskIndex(s, i) >= 0));
     const [lx, ly] = iso(...AREAS[start].label);
-    setCam(clamp({ k: 0.62, x: size.current.w / 2 - lx * 0.62, y: size.current.h * 0.45 - ly * 0.62 }));
+    const k0 = 1.2; // стартуем близко — видно людей и детали
+    setCam(clamp({ k: k0, x: size.current.w / 2 - lx * k0, y: size.current.h * 0.45 - ly * k0 }));
     const ro = new ResizeObserver(() => { measure(); setCam((c) => clamp(c)); });
     ro.observe(el);
     return () => ro.disconnect();
@@ -118,7 +121,7 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
     }
     setArea(i);
     const [lx, ly] = iso(...a.label);
-    focus(lx, ly, Math.max(cam.k, 0.75));
+    focus(lx, ly, Math.max(cam.k, 1));
   };
   const zoomAt = (c: { x: number; y: number; k: number }, k: number, mx: number, my: number) => {
     const nk = Math.min(K_MAX, Math.max(kMin(), k));
@@ -149,6 +152,7 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
     const beaconTask = AREAS.flatMap((a) => a.tasks).find((x) => x.prop.kind === 'beacon');
     FILLER.forEach((f, i) => list.push({ key: `f${i}`, depth: depthOf(f.spec), node: <Prop spec={f.spec} v={f.v} state="built" /> }));
     TREES.forEach(([x, y, k], i) => list.push({ key: `t${i}`, depth: x + y + 0.5, node: <Tree x={x} y={y} kind={k} /> }));
+    list.push(...DECOR, ...actors(s));
     AREAS.forEach((a, ai) => {
       const open = areaUnlocked(s, ai);
       const next = nextTaskIndex(s, ai);
@@ -190,7 +194,9 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
         <div className={`map-layer ${smooth ? 'smooth' : ''}`} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
           <svg width={MAP_W} height={MAP_H} viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="iso-map">
             <Ground />
+            <SeaLife />
             {items.map((it) => <g key={it.key}>{it.node}</g>)}
+            <Walkers />
             {AREAS.map((a, i) => <Fog key={a.id} i={i} open={areaUnlocked(s, i)} />)}
             {AREAS.map((a, i) => <AreaSign key={a.id} s={s} i={i} selected={area === i} />)}
             {built && <Dust id={built} />}
@@ -212,12 +218,12 @@ export function City({ s, area, setArea, onTask, onDesign, built }: Props) {
             const n = (area + d + AREAS.length) % AREAS.length;
             setArea(n);
             const [lx, ly] = iso(...AREAS[n].label);
-            focus(lx, ly, Math.max(cam.k, 0.75));
+            focus(lx, ly, Math.max(cam.k, 1));
           }}
           onStart={(ti) => {
             const task = sel.tasks[ti];
             const [ax, ay] = propAnchor(task.prop);
-            focus(ax, ay + 40, Math.max(cam.k, 0.85));
+            focus(ax, ay + 40, Math.max(cam.k, 1.1));
             if (task.prop.kind === 'clear') onTask(area, 0);
             else setPicker({ area, task, mode: 'new' });
           }}
@@ -285,9 +291,11 @@ function Ground() {
       </defs>
       <rect width={MAP_W} height={MAP_H} fill="url(#sea)" />
       <polygon points={land} fill="#7fc3d8" stroke="#7fc3d8" strokeWidth="70" strokeLinejoin="round" />
+      <Surf />
       <polygon points={land} fill="#ecd9a6" stroke="#ecd9a6" strokeWidth="40" strokeLinejoin="round" />
       <polygon points={land} fill="url(#grass)" stroke="#a9cf86" strokeWidth="4" strokeLinejoin="round" />
       <clipPath id="landclip"><polygon points={land} /></clipPath>
+      <GrassPatches />
       <g clipPath="url(#landclip)">
         <path d={river} fill="none" stroke="#d8c48f" strokeWidth="88" strokeLinecap="round" strokeLinejoin="round" />
         <path d={river} fill="none" stroke="#5fb3cf" strokeWidth="70" strokeLinecap="round" strokeLinejoin="round" />
